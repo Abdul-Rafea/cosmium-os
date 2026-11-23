@@ -1,301 +1,288 @@
 #include <windows.h>
-#include <windowsx.h>
+#include <d3d11.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <vector>
+#include <chrono>
+#include <algorithm>
 
-#include "direct-2D.h"
-#include "terminal/terminal.h"
+#include "imgui/imgui.h"
+#include "imgui/backends/imgui_impl_win32.h"
+#include "imgui/backends/imgui_impl_dx11.h"
 #include "util/util.h"
 
-// Function Prototypes
-LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
-bool IsPointInRect(float px, float py, const D2D1_RECT_F& r);
-void ExecuteCommand(HWND hwnd, const std::wstring& cmd);
-void SendCommandToSubprocess(const std::wstring& cmd);
-void StopSubprocessTerminal();
+#pragma comment(lib, "d3d11.lib")
+#pragma comment(lib, "windowscodecs.lib")
 
-// Main Function
-int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
+using Microsoft::WRL::ComPtr;
+
+extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(
+    HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
+
+// DirectX 11 state
+static ComPtr<ID3D11DeviceContext> g_context;
+static ComPtr<IDXGISwapChain> g_swapChain;
+static ComPtr<ID3D11RenderTargetView> g_rtv;
+
+// Logo texture state
+static ComPtr<ID3D11ShaderResourceView> logo;
+static UINT logoWidth = 0;
+static UINT logoHeight = 0;
+
+// Colors
+const float COLOR_BLACK[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+const ImVec4 COLOR_DARK_GRAY {0.12f, 0.12f, 0.14f, 1.0f};
+const ImVec4 COLOR_CRIMSON {0.86f, 0.08f, 0.24f, 1.0f};
+
+// Function prototypes
+LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+void InitImGui(HWND hwnd);
+void CreateRenderTarget();
+void CleanupRenderTarget();
+bool InitDX11(HWND hwnd);
+void ShutdownImGui();
+
+// Main function
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+    //Initializing COM
     HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE) {
         return 0;
     }
 
-    const wchar_t CLASS_NAME[] = L"TransparentShellClass";
+    const wchar_t CLASS_NAME[] = L"CosmiumShellClass";
 
-    WNDCLASSW wc = {0};
-    wc.lpfnWndProc   = WindowProc;
-    wc.hInstance     = hInstance;
+    WNDCLASSEXW wc = {};
+    wc.cbSize = sizeof(WNDCLASSEXW);
+    wc.style = CS_CLASSDC;
+    wc.lpfnWndProc = WindowProc;
+    wc.hInstance = hInstance;
+    wc.hCursor = LoadCursorW(nullptr, reinterpret_cast<LPCWSTR>(static_cast<ULONG_PTR>(32512)));
     wc.lpszClassName = CLASS_NAME;
-    wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
-    wc.hbrBackground = nullptr;
 
-    RegisterClassW(&wc);
+    RegisterClassExW(&wc);
 
-    // CRITICAL: WS_EX_LAYERED must be the first parameter in CreateWindowExW
     HWND hwnd = CreateWindowExW(
-        0,                      // Enables layered window attributes
+        0,
         CLASS_NAME,
-        L"Transparent Window - Use Up/Down Arrows to adjust alpha",
+        L"CosmiumOS",
         WS_POPUP | WS_VISIBLE,
-        CW_USEDEFAULT, CW_USEDEFAULT, 800, 500,
-        NULL, NULL, hInstance, NULL
+        CW_USEDEFAULT, CW_USEDEFAULT, 1280, 720,
+        nullptr, nullptr, hInstance, nullptr
     );
 
-    if (hwnd == NULL) {
+    if (!hwnd) {
+        if (SUCCEEDED(comResult)) CoUninitialize();
         return 0;
     }
 
-    ShowWindow(hwnd, SW_MAXIMIZE);
-
-    MSG msg = {};
-    while (GetMessageW(&msg, NULL, 0, 0)) {
-        TranslateMessage(&msg);
-        DispatchMessageW(&msg);
+    if (!InitDX11(hwnd)) {
+        if (SUCCEEDED(comResult)) CoUninitialize();
+        return 0;
     }
 
+    InitImGui(hwnd);
+    LoadPngTexture(L"assets/CosmiumOS-Logo.png", &logo, &logoWidth, &logoHeight);
+
+    ShowWindow(hwnd, SW_MAXIMIZE);
+
+    
+    bool running = true; 
+
+    const float loadingDuration = 2.0f;
+    auto loadingStart = std::chrono::steady_clock::now();
+    bool isLoadingScreenProgressBarActive = true;
+
+    while (running) {
+        MSG msg;
+        while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            if (msg.message == WM_QUIT) running = false;
+        }
+        if (!running) break;
+
+        // Start ImGui frame
+        ImGui_ImplDX11_NewFrame();
+        ImGui_ImplWin32_NewFrame();
+        ImGui::NewFrame();
+
+        // Build UI
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(vp->Pos);
+        ImGui::SetNextWindowSize(vp->Size);
+
+        ImGuiWindowFlags hostFlags =
+            ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoBackground;
+
+        ImGui::Begin("##SplashHost", nullptr, hostFlags);
+
+        float screenWidth = ImGui::GetContentRegionAvail().x;
+        float screenHeight = ImGui::GetContentRegionAvail().y;
+
+        // Draw logo
+        if (logo && logoWidth > 0 && logoHeight > 0 && isLoadingScreenProgressBarActive) {
+            float width = 250.0f;
+            float height = 250.0f;
+
+            ImGui::SetCursorPos(ImVec2((screenWidth * 0.5f) - (width * 0.5f),
+                (screenHeight * 0.5f) - height));
+            ImGui::Image((ImTextureID)logo.Get(), ImVec2(width, height));
+        }
+
+        // Caculate and draw loading screen progress bar
+        if(isLoadingScreenProgressBarActive) {
+            float loadingBarProgress = 0.0f;
+            bool renderProgressBar = true;
+
+            auto now = std::chrono::steady_clock::now();
+            float elapsedTime = std::chrono::duration<float>(now - loadingStart).count();
+            loadingBarProgress = std::clamp(elapsedTime / loadingDuration, 0.0f, 1.0f);
+
+            if (loadingBarProgress >= 1.0f) {
+                isLoadingScreenProgressBarActive = false;
+            }
+
+            if(renderProgressBar) {
+                float width = 500.0f;
+                float height = 10.0f;
+                float rounding = height * 0.5f;
+
+                ImGui::SetCursorPos(ImVec2((screenWidth * 0.5f) - (width * 0.5f),
+                    (screenHeight * 0.5f) + 30.0f));
+                
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
+                ImGui::PushStyleColor(ImGuiCol_FrameBg, COLOR_DARK_GRAY);
+                ImGui::PushStyleColor(ImGuiCol_PlotHistogram, COLOR_CRIMSON);
+                ImGui::ProgressBar(loadingBarProgress, ImVec2(width, height), "");
+                
+                ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar();
+            }
+        }
+
+        // Draw clock
+        if(!isLoadingScreenProgressBarActive) {
+            std::string clockText = GetCurrentClockString();
+            ImGui::PushFont(fonts.xxLarge);
+            ImGui::SetCursorPos(ImVec2(20.0f, 20.0f));
+            ImGui::TextUnformatted(clockText.c_str());
+            
+            ImGui::PopFont();
+        }
+
+        ImGui::End();
+
+        // Render DX11 + ImGui
+        ImGui::Render();
+
+        if (g_rtv) {
+            ID3D11RenderTargetView* rtv = g_rtv.Get();
+            g_context->OMSetRenderTargets(1, &rtv, nullptr);
+            g_context->ClearRenderTargetView(rtv, COLOR_BLACK);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+
+        g_swapChain->Present(1, 0);
+    }
+
+    // Cleanup in reverse order
+    logo.Reset();
+    ShutdownImGui();
+    CleanupRenderTarget();
+    g_swapChain.Reset();
+    g_context.Reset();
+    g_device.Reset();
+
+    UnregisterClassW(CLASS_NAME, hInstance);
     if (SUCCEEDED(comResult)) {
         CoUninitialize();
     }
-
-    return (int)msg.wParam;
+    return 0;
 }
 
 // Function Definitions
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    if (ImGui_ImplWin32_WndProcHandler(hwnd, uMsg, wParam, lParam))
+        return true;
+
     switch (uMsg) {
-        case WM_CREATE: {
-            // Initializing direct2D
-            initializeDirect2D(hwnd);
-            initializeTerminal(hwnd);
-
-            // Loading svgs
-            loadSvgFile(L"battery-unplugged.svg", g_svgBatteryUnplugged);
-            loadSvgFile(L"battery-plugged.svg", g_svgBatteryPlugged);
-
-            // Loading pngs
-            loadPngFile(L"assets/CosmiumOS-Logo.png", g_logo.png);
-
-            return 0;
-        }
-
-        case WM_PAINT: {
-            PAINTSTRUCT ps;
-            BeginPaint(hwnd, &ps);
-
-            // Checking direct 2D context
-            if (!g_d2dContext) {
-                EndPaint(hwnd, &ps);
-                return static_cast<LRESULT>(0);
-            }
-
-            // Getting Window Bounds
-            float windowWidth = getWindowWidth(hwnd);
-
-            // Calculating direct2D components
-            g_logo.rect = D2D1::RectF(
-                (windowWidth / 2.0f) - 150.0f,
-                20.0f,
-                (windowWidth / 2.0f) + 150.0f,
-                320.0f
-            );
-
-            configureText(
-                g_loadingHeading,
-                L"Loading...",
-                30.0f,
-                D2D1::Point2F(0.0f, 350.0f),
-                windowWidth,
-                60.0f,
-                L"white"
-            );
-            g_loadingHeading.layout->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
-            
-            // Starting drawing and clearing frame
-            g_d2dContext->BeginDraw();
-            g_d2dContext->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f));
-
-            renderPng();
-            renderText(g_loadingHeading);
-            // renderTerminal(hwnd);
-
-            // Ending drawing
-            g_d2dContext->EndDraw();
-            g_swapChain->Present(1, 0);
-
-            EndPaint(hwnd, &ps);
-            return 0;
-        }
-
-        case WM_TIMER: {
-            if (wParam == 1) {
-                SYSTEM_POWER_STATUS status;
-                if (GetSystemPowerStatus(&status)) {
-                    int currentPercent = (status.BatteryLifePercent == 255) ? 0 : status.BatteryLifePercent;
-                    bool currentPluggedIn = (status.ACLineStatus == 1);
-
-                    // If percentage or power source changed, update globals and redraw
-                    if (currentPercent != g_batteryPercent || currentPluggedIn != g_isPluggedIn) {
-                        g_batteryPercent = currentPercent;
-                        g_isPluggedIn = currentPluggedIn;
-                        InvalidateRect(hwnd, nullptr, FALSE);
-                    }
-                }
+        case WM_SIZE:
+            if (g_device && wParam != SIZE_MINIMIZED) {
+                CleanupRenderTarget();
+                g_swapChain->ResizeBuffers(0, LOWORD(lParam), HIWORD(lParam), DXGI_FORMAT_UNKNOWN, 0);
+                CreateRenderTarget();
             }
             return 0;
-        }
-
-        case WM_POWERBROADCAST: {
-            // Check if the power status has changed
-            if (wParam == PBT_APMPOWERSTATUSCHANGE) {
-                SYSTEM_POWER_STATUS status;
-                if (GetSystemPowerStatus(&status)) {
-                    g_batteryPercent = (status.BatteryLifePercent == 255) ? 0 : status.BatteryLifePercent;
-                    g_isPluggedIn = (status.ACLineStatus == 1);
-                    InvalidateRect(hwnd, nullptr, FALSE); // Trigger redraw
-                }
-            }
-            return TRUE;
-        }
-
-        case WM_SIZE: {
-            // Handle window resizing so the graphics buffer adjusts smoothly
-            if (g_swapChain && wParam != SIZE_MINIMIZED) {
-                g_d2dContext->SetTarget(nullptr); // Release target reference
-                
-                UINT width = LOWORD(lParam);
-                UINT height = HIWORD(lParam);
-                g_swapChain->ResizeBuffers(0, width, height, DXGI_FORMAT_UNKNOWN, 0);
-
-                // Re-bind the backbuffer to the Direct2D context
-                Microsoft::WRL::ComPtr<IDXGISurface> backBuffer;
-                g_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer));
-
-                D2D1_BITMAP_PROPERTIES1 bp = D2D1::BitmapProperties1(
-                    D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                    D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)
-                );
-                Microsoft::WRL::ComPtr<ID2D1Bitmap1> targetBitmap;
-                g_d2dContext->CreateBitmapFromDxgiSurface(backBuffer.Get(), &bp, &targetBitmap);
-                g_d2dContext->SetTarget(targetBitmap.Get());
-            }
-            return 0;
-        }
-
-        case WM_CHAR: {
-            wchar_t ch = static_cast<wchar_t>(wParam);
-
-            if (ch == L'\r') { // Enter key
-                SendCommandToSubprocess(g_terminal.currentInput);
-                g_terminal.currentInput.clear();
-            } else if (ch == L'\b') { // Backspace
-                if (!g_terminal.currentInput.empty()) {
-                    g_terminal.currentInput.pop_back();
-                }
-            } else if (ch >= 32) {
-                g_terminal.currentInput += ch;
-            }
-
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
-        }
-
-        case WM_MOUSEWHEEL: {
-            int delta = GET_WHEEL_DELTA_WPARAM(wParam);
-            // Scroll down to reveal newer lines; scroll up to return to the beginning.
-            g_terminal.scrollOffset += (delta > 0) ? -30.0f : 30.0f;
-
-            // Clamp scroll so you don't scroll past the bottom or past the top
-            float boxHeight = g_terminal.bounds.bottom - g_terminal.bounds.top;
-            std::size_t historySize;
-            {
-                std::lock_guard<std::mutex> lock(g_terminal.historyMutex);
-                historySize = g_terminal.history.size();
-            }
-            float totalContentHeight = (historySize + 1) * g_terminal.lineHeight;
-            float maxScroll = (totalContentHeight > boxHeight) ? (totalContentHeight - boxHeight + 20.0f) : 0.0f;
-
-            if (g_terminal.scrollOffset < 0.0f) g_terminal.scrollOffset = 0.0f;
-            if (g_terminal.scrollOffset > maxScroll) g_terminal.scrollOffset = maxScroll;
-
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
-        }
-
-        case WM_APP + 1: {
-            InvalidateRect(hwnd, nullptr, FALSE);
-            return 0;
-        }
-
-        case WM_MOUSEMOVE: {
-            float mouseX = static_cast<float>(GET_X_LPARAM(lParam));
-            float mouseY = static_cast<float>(GET_Y_LPARAM(lParam));
-
-            return 0;
-        }
-
-        case WM_LBUTTONDOWN: {
-            float mouseX = static_cast<float>(GET_X_LPARAM(lParam));
-            float mouseY = static_cast<float>(GET_Y_LPARAM(lParam));
-
-            return 0;
-        }
 
         case WM_DESTROY:
-            KillTimer(hwnd, 1);
-            stopTerminal();
             PostQuitMessage(0);
             return 0;
 
         default:
             return DefWindowProcW(hwnd, uMsg, wParam, lParam);
     }
-
-    return 0;
 }
 
-bool IsPointInRect(float px, float py, const D2D1_RECT_F& r) {
-    return (px >= r.left && px <= r.right && py >= r.top && py <= r.bottom);
+void InitImGui(HWND hwnd) {
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.IniFilename = nullptr; // Don't write imgui.ini to disk
+
+    ImGui::StyleColorsDark();
+
+    loadCustomFonts();
+
+    ImGui_ImplWin32_Init(hwnd);
+    ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());
 }
 
-void ExecuteCommand(HWND hwnd, const std::wstring& cmd) {
-    // Save the typed command to history
-    g_terminal.history.push_back(L"> " + cmd);
-
-    if (cmd == L"help") {
-        g_terminal.history.push_back(L"Available commands: help, clear, battery, exit");
-    } else if (cmd == L"clear") {
-        g_terminal.history.clear();
-    } else if (cmd == L"battery") {
-        g_terminal.history.push_back(L"Battery: " + std::to_wstring(g_batteryPercent) + L"% " + (g_isPluggedIn ? L"(Plugged In)" : L"(On Battery)"));
-    } else if (cmd == L"exit") {
-        PostMessageW(hwnd, WM_CLOSE, 0, 0);
-    } else if (!cmd.empty()) {
-        g_terminal.history.push_back(L"Unknown command: " + cmd);
+void CreateRenderTarget() {
+    if (!g_swapChain || !g_device) return;
+    ComPtr<ID3D11Texture2D> backBuffer;
+    if (SUCCEEDED(g_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer)))) {
+        g_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &g_rtv);
     }
-
-    // Auto-scroll back to the bottom whenever a new command runs
-    g_terminal.scrollOffset = 0.0f;
 }
 
-void SendCommandToSubprocess(const std::wstring& cmd) {
-    // Echo command locally in history box
-    {
-        std::lock_guard<std::mutex> lock(g_terminal.historyMutex);
-        g_terminal.history.push_back(L"> " + cmd);
-    }
+void CleanupRenderTarget() {
+    g_rtv.Reset();
+}
 
-    // Append newline so cmd.exe executes it
-    std::wstring fullCmd = cmd + L"\r\n";
-    int narrowLength = WideCharToMultiByte(CP_ACP, 0, fullCmd.c_str(), static_cast<int>(fullCmd.size()),
-        nullptr, 0, nullptr, nullptr);
-    std::string narrowCmd(static_cast<size_t>(narrowLength), '\0');
-    WideCharToMultiByte(CP_ACP, 0, fullCmd.c_str(), static_cast<int>(fullCmd.size()),
-        narrowCmd.data(), narrowLength, nullptr, nullptr);
+bool InitDX11(HWND hwnd) {
+    DXGI_SWAP_CHAIN_DESC sd = {};
+    sd.BufferCount = 2;
+    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.BufferDesc.RefreshRate.Numerator = 60;
+    sd.BufferDesc.RefreshRate.Denominator = 1;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.OutputWindow = hwnd;
+    sd.SampleDesc.Count = 1;
+    sd.Windowed = TRUE;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
 
-    DWORD written;
-    if (!WriteFile(g_terminal.hChildStdinWrite, narrowCmd.data(), static_cast<DWORD>(narrowCmd.size()), &written, nullptr)) {
-        std::lock_guard<std::mutex> lock(g_terminal.historyMutex);
-        g_terminal.history.push_back(L"Failed to send command to cmd.exe.");
-    }
-    
-    g_terminal.scrollOffset = 0.0f;
+    D3D_FEATURE_LEVEL featureLevel;
+    const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_0 };
+
+    HRESULT hr = D3D11CreateDeviceAndSwapChain(
+        nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0,
+        levels, 1, D3D11_SDK_VERSION, &sd,
+        &g_swapChain, &g_device, &featureLevel, &g_context
+    );
+    if (FAILED(hr)) return false;
+
+    CreateRenderTarget();
+    return true;
+}
+
+void ShutdownImGui() {
+    ImGui_ImplDX11_Shutdown();
+    ImGui_ImplWin32_Shutdown();
+    ImGui::DestroyContext();
 }
