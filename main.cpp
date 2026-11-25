@@ -9,7 +9,10 @@
 #include "imgui/imgui.h"
 #include "imgui/backends/imgui_impl_win32.h"
 #include "imgui/backends/imgui_impl_dx11.h"
-#include "util/util.h"
+#include "include/globals.h"
+#include "include/util.hpp"
+#include "include/childTerminal.hpp"
+#include "include/customTerminal.hpp"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -28,11 +31,6 @@ static ComPtr<ID3D11RenderTargetView> g_rtv;
 static ComPtr<ID3D11ShaderResourceView> logo;
 static UINT logoWidth = 0;
 static UINT logoHeight = 0;
-
-// Colors
-const float COLOR_BLACK[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-const ImVec4 COLOR_DARK_GRAY {0.12f, 0.12f, 0.14f, 1.0f};
-const ImVec4 COLOR_CRIMSON {0.86f, 0.08f, 0.24f, 1.0f};
 
 // Function prototypes
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
@@ -89,9 +87,12 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     
     bool running = true; 
 
-    const float loadingDuration = 2.0f;
+    const float loadingDuration = 4.0f;
     auto loadingStart = std::chrono::steady_clock::now();
-    bool isLoadingScreenProgressBarActive = true;
+    bool isLoadingScreenActive = true;
+
+    Cmd childTerminal;
+    childTerminal.start();
 
     while (running) {
         MSG msg;
@@ -124,7 +125,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         float screenHeight = ImGui::GetContentRegionAvail().y;
 
         // Draw logo
-        if (logo && logoWidth > 0 && logoHeight > 0 && isLoadingScreenProgressBarActive) {
+        if (logo && logoWidth > 0 && logoHeight > 0 && isLoadingScreenActive) {
             float width = 250.0f;
             float height = 250.0f;
 
@@ -134,7 +135,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         }
 
         // Caculate and draw loading screen progress bar
-        if(isLoadingScreenProgressBarActive) {
+        if(isLoadingScreenActive) {
             float loadingBarProgress = 0.0f;
             bool renderProgressBar = true;
 
@@ -143,7 +144,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             loadingBarProgress = std::clamp(elapsedTime / loadingDuration, 0.0f, 1.0f);
 
             if (loadingBarProgress >= 1.0f) {
-                isLoadingScreenProgressBarActive = false;
+                isLoadingScreenActive = false;
             }
 
             if(renderProgressBar) {
@@ -152,7 +153,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
                 float rounding = height * 0.5f;
 
                 ImGui::SetCursorPos(ImVec2((screenWidth * 0.5f) - (width * 0.5f),
-                    (screenHeight * 0.5f) + 30.0f));
+                    (screenHeight * 0.5f) + 50.0f));
                 
                 ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
                 ImGui::PushStyleColor(ImGuiCol_FrameBg, COLOR_DARK_GRAY);
@@ -164,14 +165,17 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             }
         }
 
-        // Draw clock
-        if(!isLoadingScreenProgressBarActive) {
+        if(!isLoadingScreenActive) {
+            // Draw clock
             std::string clockText = GetCurrentClockString();
             ImGui::PushFont(fonts.xxLarge);
             ImGui::SetCursorPos(ImVec2(20.0f, 20.0f));
             ImGui::TextUnformatted(clockText.c_str());
             
             ImGui::PopFont();
+
+            // Draw Terminal
+            drawTermial(screenWidth, screenHeight);
         }
 
         ImGui::End();
@@ -237,7 +241,7 @@ void InitImGui(HWND hwnd) {
 
     ImGui::StyleColorsDark();
 
-    loadCustomFonts();
+    loadCustomFonts(fonts);
 
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_device.Get(), g_context.Get());

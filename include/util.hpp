@@ -1,7 +1,26 @@
-#include "util.h"
+#pragma once
+
+#include <windows.h>
+#include <d3d11.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#include <vector>
+#include <chrono>
+#include <ctime>
+#include <cstdio>
+#include <string>
 #include <cstring>
 
-void loadCustomFonts() {
+#include "../imgui/imgui.h"
+#include "globals.h"
+
+// Structs
+
+// Global variables
+inline Microsoft::WRL::ComPtr<ID3D11Device> g_device;
+
+// Functions
+void loadCustomFonts(AppFonts& fonts) {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->AddFontDefault();
 
