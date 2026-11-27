@@ -9,10 +9,13 @@
 #include "imgui/imgui.h"
 #include "imgui/backends/imgui_impl_win32.h"
 #include "imgui/backends/imgui_impl_dx11.h"
+
+#include "include/debugConsole.hpp"
 #include "include/globals.h"
 #include "include/util.hpp"
 #include "include/childTerminal.hpp"
 #include "include/customTerminal.hpp"
+#include "include/services.hpp"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -42,6 +45,27 @@ void ShutdownImGui();
 
 // Main function
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+    // Open debug console
+    openDebugConsole();
+
+    std::vector<ServiceInfo> services;
+    try {      
+        // Get all services
+        services = getAllServices();
+    }
+    catch(const std::exception& e) {
+        std::cerr << "ERROR: " << e.what() << std::endl;
+    }
+    // Print all services
+    std::wcout << L"SERVICES: -" << std::endl;
+    for(DWORD i = 0; i < services.size(); i++) {
+        std::wcout << services.at(i).name << std::endl;
+        std::wcout << L"  -> " << services.at(i).startType << std::endl;
+        std::wcout << L"  -> " << services.at(i).state << std::endl << std::endl;
+    }
+    std::wcout << services.size();
+
+
     //Initializing COM
     HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE) {
@@ -84,16 +108,20 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     ShowWindow(hwnd, SW_MAXIMIZE);
 
-    
-    bool running = true; 
+     
 
     const float loadingDuration = 4.0f;
     auto loadingStart = std::chrono::steady_clock::now();
     bool isLoadingScreenActive = true;
 
+    bool isTerminalActive = false;
     Cmd childTerminal;
     childTerminal.start();
 
+    bool isSettingsOpen = true;
+    bool isServiceSettingsOpen = false;
+    
+    bool running = true;
     while (running) {
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0U, 0U, PM_REMOVE)) {
@@ -165,7 +193,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             }
         }
 
-        if(!isLoadingScreenActive) {
+        if(!isLoadingScreenActive && isTerminalActive) {
             // Draw clock
             std::string clockText = GetCurrentClockString();
             ImGui::PushFont(fonts.xxLarge);
@@ -178,6 +206,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             drawTermial(screenWidth, screenHeight);
         }
 
+        if(isLoadingScreenActive && isSettingsOpen) {
+            drawServicesSettings(isServiceSettingsOpen);
+        }
+
         ImGui::End();
 
         // Render DX11 + ImGui
@@ -186,7 +218,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if (g_rtv) {
             ID3D11RenderTargetView* rtv = g_rtv.Get();
             g_context->OMSetRenderTargets(1, &rtv, nullptr);
-            g_context->ClearRenderTargetView(rtv, COLOR_BLACK);
+            g_context->ClearRenderTargetView(rtv, COLOR_Black);
             ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
         }
 
@@ -205,6 +237,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     if (SUCCEEDED(comResult)) {
         CoUninitialize();
     }
+
+    closeDebugConsole();
     return 0;
 }
 

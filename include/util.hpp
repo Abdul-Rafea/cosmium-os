@@ -20,7 +20,7 @@
 inline Microsoft::WRL::ComPtr<ID3D11Device> g_device;
 
 // Functions
-void loadCustomFonts(AppFonts& fonts) {
+void loadCustomFonts(Fonts& fonts) {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->AddFontDefault();
 

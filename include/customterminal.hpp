@@ -2,7 +2,7 @@
 #include "globals.h"
 
 // Functions
-void drawTermial(const float screenWidth, const float screenHeight, char* childTerminalOutput) {
+void drawTermial(const float screenWidth, const float screenHeight) {
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
     
     float x = 25;
