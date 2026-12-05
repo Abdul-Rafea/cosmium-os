@@ -1,6 +1,24 @@
 #include "../imgui/imgui.h"
 #include "globals.h"
 
+// UI elements
+#include "ui/rectangle.hpp"
+
+class Terminal {
+private:
+    RectangleC terminalRectangle;
+    // Text history;
+    // Text command;
+
+public:
+    Terminal(const Bounds& bounds, float rounding, const ImVec4& color)
+        : terminalRectangle(bounds, rounding, color) {}
+
+    void draw() {
+        terminalRectangle.draw();
+    }
+};
+
 // Functions
 void drawTermial(const float screenWidth, const float screenHeight) {
     ImDrawList* draw_list = ImGui::GetWindowDrawList();
@@ -28,7 +46,7 @@ void drawTermial(const float screenWidth, const float screenHeight) {
     ImGui::PushStyleColor(ImGuiCol_FrameBg, COLOR_DARK_GRAY);
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.95f, 0.98f, 1.0f));
 
-    ImGui::PushFont(fonts.medium);
+    ImGui::PushFont(fonts.px20);
 
     ImGui::InputTextMultiline(
         "##CmdInput",

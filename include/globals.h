@@ -1,15 +1,24 @@
 #pragma once
 
 // Structs
+struct Bounds {
+    float width;
+    float height;
+    float x;
+    float y;
+};
+
 struct Fonts {
-    ImFont* small = nullptr; // 10px
-    ImFont* medium   = nullptr; // 20px
-    ImFont* large   = nullptr; // 30px
-    ImFont* xLarge   = nullptr; // 40px
-    ImFont* xxLarge   = nullptr; // 50px
+    ImFont* px10 = nullptr;
+    ImFont* px20 = nullptr;
+    ImFont* px25 = nullptr;
+    ImFont* px30 = nullptr;
+    ImFont* px40 = nullptr;
+    ImFont* px50 = nullptr;
 };
 
 // Colors
+const ImVec4 COLOR_TRANSPARENT = {0.0f, 0.0f, 0.0f, 0.0f};
 const float COLOR_Black[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 const ImVec4 COLOR_BLACK {0.0f, 0.0f, 0.0f, 1.0f};
 const ImVec4 COLOR_WHITE {1.0f, 1.0f, 1.0f, 1.0f};

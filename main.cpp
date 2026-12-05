@@ -13,9 +13,21 @@
 #include "include/debugConsole.hpp"
 #include "include/globals.h"
 #include "include/util.hpp"
+#include "include/settings/settings.hpp"
 #include "include/childTerminal.hpp"
-#include "include/customTerminal.hpp"
 #include "include/services.hpp"
+
+// componnets
+#include "include/hardwareStats.hpp" 
+#include "include/timer.hpp"
+#include "include/terminal.hpp"
+
+// UI elments
+#include "include/ui/logo.hpp"
+#include "include/ui/loadingBar.hpp"
+#include "include/ui/button.hpp"
+#include "include/ui/text.hpp"
+#include "include/ui/rectangle.hpp"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -31,9 +43,6 @@ static ComPtr<IDXGISwapChain> g_swapChain;
 static ComPtr<ID3D11RenderTargetView> g_rtv;
 
 // Logo texture state
-static ComPtr<ID3D11ShaderResourceView> logo;
-static UINT logoWidth = 0;
-static UINT logoHeight = 0;
 
 // Function prototypes
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
@@ -46,7 +55,7 @@ void ShutdownImGui();
 // Main function
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // Open debug console
-    openDebugConsole();
+    // openDebugConsole();
 
     std::vector<ServiceInfo> services;
     try {      
@@ -104,23 +113,75 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
 
     InitImGui(hwnd);
-    LoadPngTexture(L"assets/CosmiumOS-Logo.png", &logo, &logoWidth, &logoHeight);
+    
 
     ShowWindow(hwnd, SW_MAXIMIZE);
 
-     
+    // Screen bounds
+    RECT clientRect = {};
+    if (!GetClientRect(hwnd, &clientRect)) {
+        ShutdownImGui();
+        CleanupRenderTarget();
+        g_swapChain.Reset();
+        g_context.Reset();
+        g_device.Reset();
+        UnregisterClassW(CLASS_NAME, hInstance);
+        if (SUCCEEDED(comResult)) CoUninitialize();
+        closeDebugConsole();
+        return 1;
+    }
 
-    const float loadingDuration = 4.0f;
-    auto loadingStart = std::chrono::steady_clock::now();
+    float screenWidth = static_cast<float>(clientRect.right - clientRect.left);
+    float screenHeight = static_cast<float>(clientRect.bottom - clientRect.top);
+    float screenCenterX = screenWidth * 0.5;
+    float screenCenterY = screenHeight * 0.5;
+
+    // Loading screen components
     bool isLoadingScreenActive = true;
+    Png logo(
+        L"assets/CosmiumOS-Logo.png",
+        {250, 250, screenCenterX - 125, 100}
+    );
 
-    bool isTerminalActive = false;
-    Cmd childTerminal;
-    childTerminal.start();
+    LoadingBar loadingBar(
+        {500, 10, screenCenterX - 250, screenHeight - 110},
+        5,
+        COLOR_DARK_GRAY,
+        COLOR_CRIMSON,
+        3.0f
+    );
 
-    bool isSettingsOpen = true;
-    bool isServiceSettingsOpen = false;
-    
+    // Dashboard componnets
+    bool isDashboardActive = false;
+    Timer dashboardTimer(0.5f);
+    Ram ram;
+    Text ramText(
+        {0, 0, 20, 20},
+        "RAM " + std::to_string(ram.getPercentage()) + "%",
+        COLOR_WHITE,
+        fonts.px25
+    );
+    Cpu cpu;
+    Text cpuText(
+        {0, 0, 20, 45},
+        "CPU " + std::to_string(cpu.getPercentage()) + "%",
+        COLOR_WHITE,
+        fonts.px25
+    );
+    Gpu gpu;
+    Text gpuText(
+        {0, 0, 20, 70},
+        "GPU " + std::to_string(gpu.getPercentage()) + "%",
+        COLOR_WHITE,
+        fonts.px25
+    );
+
+    Terminal terminal(
+        {screenWidth - 40, screenHeight - 115, 20, 95},
+        10.0f,
+        COLOR_DARK_GRAY
+    );
+
     bool running = true;
     while (running) {
         MSG msg;
@@ -149,65 +210,34 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
         ImGui::Begin("##SplashHost", nullptr, hostFlags);
 
-        float screenWidth = ImGui::GetContentRegionAvail().x;
-        float screenHeight = ImGui::GetContentRegionAvail().y;
-
-        // Draw logo
-        if (logo && logoWidth > 0 && logoHeight > 0 && isLoadingScreenActive) {
-            float width = 250.0f;
-            float height = 250.0f;
-
-            ImGui::SetCursorPos(ImVec2((screenWidth * 0.5f) - (width * 0.5f),
-                (screenHeight * 0.5f) - height));
-            ImGui::Image((ImTextureID)logo.Get(), ImVec2(width, height));
+        // Draw loading screen
+        if(isLoadingScreenActive && 
+            (loadingBar.getProgress() <= loadingBar.getDuration()))
+        {
+            logo.draw();
+            loadingBar.draw();
+            loadingBar.updateProgress(ImGui::GetIO().DeltaTime);
         }
-
-        // Caculate and draw loading screen progress bar
-        if(isLoadingScreenActive) {
-            float loadingBarProgress = 0.0f;
-            bool renderProgressBar = true;
-
-            auto now = std::chrono::steady_clock::now();
-            float elapsedTime = std::chrono::duration<float>(now - loadingStart).count();
-            loadingBarProgress = std::clamp(elapsedTime / loadingDuration, 0.0f, 1.0f);
-
-            if (loadingBarProgress >= 1.0f) {
-                isLoadingScreenActive = false;
+        else {
+            isLoadingScreenActive = false;
+            isDashboardActive = true;
+        }
+        
+        // Draw dahboard
+        if(isDashboardActive) {
+            // Hardware Stats
+            if(dashboardTimer.update(ImGui::GetIO().DeltaTime)) {
+                ramText.setText("RAM " + std::to_string(ram.getPercentage()) + "%");
+                cpuText.setText("CPU " + std::to_string(cpu.getPercentage()) + "%");
+                gpuText.setText("GPU " + std::to_string(gpu.getPercentage()) + "%");
             }
 
-            if(renderProgressBar) {
-                float width = 500.0f;
-                float height = 10.0f;
-                float rounding = height * 0.5f;
+            ramText.draw();
+            cpuText.draw();
+            gpuText.draw();
 
-                ImGui::SetCursorPos(ImVec2((screenWidth * 0.5f) - (width * 0.5f),
-                    (screenHeight * 0.5f) + 50.0f));
-                
-                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, rounding);
-                ImGui::PushStyleColor(ImGuiCol_FrameBg, COLOR_DARK_GRAY);
-                ImGui::PushStyleColor(ImGuiCol_PlotHistogram, COLOR_CRIMSON);
-                ImGui::ProgressBar(loadingBarProgress, ImVec2(width, height), "");
-                
-                ImGui::PopStyleColor(2);
-                ImGui::PopStyleVar();
-            }
-        }
-
-        if(!isLoadingScreenActive && isTerminalActive) {
-            // Draw clock
-            std::string clockText = GetCurrentClockString();
-            ImGui::PushFont(fonts.xxLarge);
-            ImGui::SetCursorPos(ImVec2(20.0f, 20.0f));
-            ImGui::TextUnformatted(clockText.c_str());
-            
-            ImGui::PopFont();
-
-            // Draw Terminal
-            drawTermial(screenWidth, screenHeight);
-        }
-
-        if(isLoadingScreenActive && isSettingsOpen) {
-            drawServicesSettings(isServiceSettingsOpen);
+            // Terminal
+            terminal.draw();
         }
 
         ImGui::End();
@@ -226,7 +256,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     }
 
     // Cleanup in reverse order
-    logo.Reset();
+    logo.release();
     ShutdownImGui();
     CleanupRenderTarget();
     g_swapChain.Reset();

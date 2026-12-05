@@ -3,7 +3,7 @@
 
 # Cosmium OS
 
-### Version: 0.0.2
+### Version: 0.0.3
 
 A lightweight and performacne focused windows application that gives the user easier and more control over the operating system. Cosmium OS makes things such as services, registry etc easier to control while providing a customizable terminal that can do much more than a standard terminal.
 

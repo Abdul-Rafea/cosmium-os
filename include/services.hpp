@@ -129,39 +129,17 @@ std::vector<ServiceInfo> getAllServices() {
 void drawServicesSettings(bool& isActive) {
     // Button
     const float width = 150;
-    const float height = 50;
+    const float height = 30;
 
     // Set button properties
-    ImGui::SetCursorPos(ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, height * 0.5f);
-    ImGui::PushStyleColor(ImGuiCol_Text, COLOR_WHITE);
-    ImGui::PushFont(fonts.medium);
-    if(isActive) {
-        ImGui::PushStyleColor(ImGuiCol_Button, COLOR_CRIMSON);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_CRIMSON);
-    }
-    else {
-        ImGui::PushStyleColor(ImGuiCol_Button, COLOR_DARK_GRAY);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, COLOR_DARK_GRAY);
-    }
-
-    // Draw button and handle click
-    if (ImGui::Button("Services", ImVec2(width, height))) {
-        if(isActive) {
-            isActive = false;
-        }
-        else {
-            isActive = true;
-        }
-    }
+    
 
     // draw rect
     ImDrawList* drawList = ImGui::GetWindowDrawList();
-    drawList->AddRectFilled(
-        ImVec2(0, 0),
-        ImVec2(0, 0),
-        asdasdadasd
-    );
+    // drawList->AddRectFilled(
+    //     ImVec2(0, 0),
+    //     ImVec2(0, 0)
+    // );
 
     // Reset properties
     ImGui::PopFont();

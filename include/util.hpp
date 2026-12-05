@@ -46,19 +46,21 @@ void loadCustomFonts(Fonts& fonts) {
 
     if (fontPath[0] != '\0' &&
         GetFileAttributesA(fontPath) != INVALID_FILE_ATTRIBUTES) {
-        fonts.small  = io.Fonts->AddFontFromFileTTF(fontPath, 10.0f);
-        fonts.medium = io.Fonts->AddFontFromFileTTF(fontPath, 20.0f);
-        fonts.large  = io.Fonts->AddFontFromFileTTF(fontPath, 30.0f);
-        fonts.xLarge  = io.Fonts->AddFontFromFileTTF(fontPath, 40.0f);
-        fonts.xxLarge  = io.Fonts->AddFontFromFileTTF(fontPath, 50.0f);
+        fonts.px10  = io.Fonts->AddFontFromFileTTF(fontPath, 10.0f);
+        fonts.px20 = io.Fonts->AddFontFromFileTTF(fontPath, 20.0f);
+        fonts.px25 = io.Fonts->AddFontFromFileTTF(fontPath, 25.0f);
+        fonts.px30  = io.Fonts->AddFontFromFileTTF(fontPath, 30.0f);
+        fonts.px40  = io.Fonts->AddFontFromFileTTF(fontPath, 40.0f);
+        fonts.px50  = io.Fonts->AddFontFromFileTTF(fontPath, 50.0f);
     }
 
     // Always keep valid fonts if the bundled file is missing or unreadable.
-    if (!fonts.small) fonts.small = io.Fonts->Fonts[0];
-    if (!fonts.medium) fonts.medium = io.Fonts->Fonts[0];
-    if (!fonts.large) fonts.large = io.Fonts->Fonts[0];
-    if (!fonts.xLarge) fonts.xLarge = io.Fonts->Fonts[0];
-    if (!fonts.xxLarge) fonts.xxLarge = io.Fonts->Fonts[0];
+    if (!fonts.px10) fonts.px10 = io.Fonts->Fonts[0];
+    if (!fonts.px20) fonts.px20 = io.Fonts->Fonts[0];
+    if (!fonts.px20) fonts.px25 = io.Fonts->Fonts[0];
+    if (!fonts.px30) fonts.px30 = io.Fonts->Fonts[0];
+    if (!fonts.px40) fonts.px40 = io.Fonts->Fonts[0];
+    if (!fonts.px50) fonts.px50 = io.Fonts->Fonts[0];
 }
 
 bool LoadPngTexture(const wchar_t* path, ID3D11ShaderResourceView** outSrv, UINT* outW, UINT* outH) {
