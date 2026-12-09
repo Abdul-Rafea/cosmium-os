@@ -2,7 +2,7 @@
 #include "globals.h"
 
 // UI elements
-#include "ui/rectangle.hpp"
+#include "ui/rectangleC.hpp"
 
 class Terminal {
 private:

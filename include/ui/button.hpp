@@ -1,4 +1,5 @@
 #include <string>
+#include <funcr>
 
 #include "../../imgui/imgui.h"
 #include "../globals.h"
@@ -13,7 +14,7 @@ private:
     ImVec4 textColor;
     ImFont* font;
 public:
-    Button(const Bounds& Bounds, float rounding, const std::string& text, const ImVec4& backgroundColor,
+    Button(const Bounds& bounds, float rounding, const std::string& text, const ImVec4& backgroundColor,
         const ImVec4& hoverColor, const ImVec4& textColor, ImFont* font) 
     {
         this->bounds = bounds;
@@ -23,6 +24,15 @@ public:
         this->hoverColor = hoverColor;
         this->textColor = textColor;
         this->font = font;
+    }
+    Button(const Bounds& bounds, float rounding, const ImVec4& hoverColor) {
+        this->bounds = bounds;
+        this->rounding = rounding;
+        this->backgroundcolor = COLOR_TRANSPARENT;
+        this->hoverColor = hoverColor;
+        this->text = " ";
+        this->textColor = COLOR_TRANSPARENT;
+        this->font = nullptr;
     }
 
     void draw() {
@@ -36,7 +46,7 @@ public:
 
         // Draw button and handle click
         if (ImGui::Button(text.c_str(), ImVec2(bounds.width, bounds.height))) {
-    
+            
         }
         
         ImGui::PopFont();

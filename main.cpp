@@ -23,11 +23,11 @@
 #include "include/terminal.hpp"
 
 // UI elments
-#include "include/ui/logo.hpp"
+#include "include/ui/png.hpp"
 #include "include/ui/loadingBar.hpp"
 #include "include/ui/button.hpp"
 #include "include/ui/text.hpp"
-#include "include/ui/rectangle.hpp"
+#include "include/ui/rectangleC.hpp"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "windowscodecs.lib")
@@ -57,22 +57,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // Open debug console
     // openDebugConsole();
 
-    std::vector<ServiceInfo> services;
+    std::vector<Service> services;
     try {      
-        // Get all services
+        // Get services
         services = getAllServices();
     }
     catch(const std::exception& e) {
         std::cerr << "ERROR: " << e.what() << std::endl;
     }
-    // Print all services
-    std::wcout << L"SERVICES: -" << std::endl;
-    for(DWORD i = 0; i < services.size(); i++) {
-        std::wcout << services.at(i).name << std::endl;
-        std::wcout << L"  -> " << services.at(i).startType << std::endl;
-        std::wcout << L"  -> " << services.at(i).state << std::endl << std::endl;
-    }
-    std::wcout << services.size();
 
 
     //Initializing COM
@@ -153,31 +145,47 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
     // Dashboard componnets
     bool isDashboardActive = false;
-    Timer dashboardTimer(0.5f);
-    Ram ram;
-    Text ramText(
-        {0, 0, 20, 20},
-        "RAM " + std::to_string(ram.getPercentage()) + "%",
-        COLOR_WHITE,
-        fonts.px25
+    bool isServicesAvtive = false;
+    Button servicesButton(
+        {50, 50, 10, 90},
+        10.0f,
+        COLOR_DARK_GRAY
     );
+    Png servicesIcon(
+        L"assets/fileCog.png",
+        {30, 30, 20, 100}
+    );
+    RectangleC sideBarSeperation(
+        {2, screenHeight - 100, 68, 90},
+        0.0f,
+        COLOR_WHITE
+    );
+
+    Timer dashboardTimer(1.0f);
     Cpu cpu;
     Text cpuText(
-        {0, 0, 20, 45},
+        80.0f, 10.0f,
         "CPU " + std::to_string(cpu.getPercentage()) + "%",
         COLOR_WHITE,
         fonts.px25
     );
     Gpu gpu;
     Text gpuText(
-        {0, 0, 20, 70},
+        80.0f, 35.0f,
         "GPU " + std::to_string(gpu.getPercentage()) + "%",
+        COLOR_WHITE,
+        fonts.px25
+    );
+    Ram ram;    
+    Text ramText(
+        80.0f, 60.0f,
+        "RAM " + std::to_string(ram.getPercentage()) + "%",
         COLOR_WHITE,
         fonts.px25
     );
 
     Terminal terminal(
-        {screenWidth - 40, screenHeight - 115, 20, 95},
+        {screenWidth - 80, screenHeight - 110, 80, 90},
         10.0f,
         COLOR_DARK_GRAY
     );
@@ -225,6 +233,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         
         // Draw dahboard
         if(isDashboardActive) {
+            // Side bar
+            servicesButton.draw();
+            servicesIcon.draw();
+            sideBarSeperation.draw();
+
             // Hardware Stats
             if(dashboardTimer.update(ImGui::GetIO().DeltaTime)) {
                 ramText.setText("RAM " + std::to_string(ram.getPercentage()) + "%");

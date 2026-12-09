@@ -6,20 +6,39 @@
 class RectangleC {
 private:
     Bounds bounds;
-    float rounding = 0;
+    float rounding;
     ImVec4 color;
 
 public:
+    // Constructors
+    RectangleC() {
+        bounds = {0, 0, 0, 0};
+        rounding = 0;
+        color = COLOR_TRANSPARENT;
+    }
     RectangleC(const Bounds& bounds, float rounding, const ImVec4& color) {
         this->bounds = bounds;
         this->rounding = rounding;
         this->color = color;
     }
 
+    // Set/Get methods
+    void setBounds(const Bounds& bounds) {
+        this->bounds = bounds;
+    }
     Bounds getBounds() {
         return bounds;
     }
 
+    void setRounding(float rounding) {
+        this->rounding = rounding;
+    }
+
+    void setColor(const ImVec4& color) {
+        this->color = color;
+    }
+
+    // Methods
     void draw() {
         using namespace ImGui;
 

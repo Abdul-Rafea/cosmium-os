@@ -7,65 +7,129 @@
 #include "../imgui/imgui.h"
 #include "globals.h"
 
-struct ServiceInfo {
-    std::wstring name;        // Internal service name (e.g., "wuauserv")
-    std::wstring state;       // Running / Stopped / etc.
-    std::wstring startType;   // Automatic / Manual / Disabled / etc.
-};
+// UI components
+#include "ui/rectangleC.hpp"
+#include "ui/text.hpp"
 
-namespace {
-    std::wstring StateToString(DWORD state) {
+class Service {
+private:
+    std::wstring name;
+    std::string state;
+    std::string startType;
+
+    RectangleC container;
+    Text nameText;
+    Text stateText;
+    Text startTypeText;
+
+public:
+    // Set/Get methods
+    void setName(std::wstring name) {
+        this->name = name;
+    }
+
+    void setState(DWORD state) {
         switch (state) {
-            case SERVICE_RUNNING:          return L"Running";
-            case SERVICE_STOPPED:          return L"Stopped";
-            case SERVICE_START_PENDING:    return L"Start Pending";
-            case SERVICE_STOP_PENDING:     return L"Stop Pending";
-            case SERVICE_PAUSED:           return L"Paused";
-            case SERVICE_PAUSE_PENDING:    return L"Pause Pending";
-            case SERVICE_CONTINUE_PENDING: return L"Continue Pending";
-            default:                       return L"Unknown";
+            case SERVICE_RUNNING:
+                this->state = "Running";
+                break;
+            case SERVICE_STOPPED:
+                this->state = "Stopped";
+                break;
+            case SERVICE_START_PENDING:
+                this->state = "Start Pending";
+                break;
+            case SERVICE_STOP_PENDING:
+                this->state = "Stop Pending";
+                break;
+            case SERVICE_PAUSED:
+                this->state = "Paused";
+                break;
+            case SERVICE_PAUSE_PENDING:
+                this->state = "Pause Pending";
+                break;
+            case SERVICE_CONTINUE_PENDING:
+                this->state = "Continue Pending";
+                break;
+            default:
+                "Unknown";
         }
     }
 
-    std::wstring StartTypeToString(DWORD startType) {
-        switch (startType) {
-            case SERVICE_AUTO_START:   return L"Automatic";
-            case SERVICE_DEMAND_START: return L"Manual";
-            case SERVICE_DISABLED:     return L"Disabled";
-            case SERVICE_BOOT_START:   return L"Boot";
-            case SERVICE_SYSTEM_START: return L"System";
-            default:                   return L"Unknown";
-        }
-    }
-
-    std::wstring GetServiceStartType(SC_HANDLE hScm, const std::wstring& serviceName) {
-        SC_HANDLE hService = OpenServiceW(hScm, serviceName.c_str(), SERVICE_QUERY_CONFIG);
+    void setStartType(SC_HANDLE hScm) {
+        SC_HANDLE hService = OpenServiceW(hScm, name.c_str(), SERVICE_QUERY_CONFIG);
         if (!hService) {
-            return L"Access Denied / Unknown";
+            startType =  "Unknown";
         }
 
         DWORD bytesNeeded = 0;
         QueryServiceConfigW(hService, nullptr, 0, &bytesNeeded);
         if (GetLastError() != ERROR_INSUFFICIENT_BUFFER || bytesNeeded == 0) {
             CloseServiceHandle(hService);
-            return L"Unknown";
+            startType = "Unknown";
         }
 
         std::vector<BYTE> buf(bytesNeeded);
         auto* cfg = reinterpret_cast<LPQUERY_SERVICE_CONFIGW>(buf.data());
 
-        std::wstring result = L"Unknown";
         if (QueryServiceConfigW(hService, cfg, bytesNeeded, &bytesNeeded)) {
-            result = StartTypeToString(cfg->dwStartType);
+            switch (cfg->dwStartType) {
+            case SERVICE_AUTO_START:
+                this->startType = "Automatic";
+                break;
+            case SERVICE_DEMAND_START:
+                this->startType = "Manual";
+                break;
+            case SERVICE_DISABLED:
+                this->startType = "Disabled";
+                break;
+            case SERVICE_BOOT_START:
+                this->startType = "Boot";
+                break;
+            case SERVICE_SYSTEM_START:
+                this->startType = "System";
+                break;
+            default:
+                "Unknown";
+        }
         }
 
         CloseServiceHandle(hService);
-        return result;
     }
-}
 
-std::vector<ServiceInfo> getAllServices() {
-    std::vector<ServiceInfo> services;
+    void setContainerAndText(const Bounds& bounds, float rounding) {
+        container.setBounds(bounds);
+        container.setRounding(rounding);
+        container.setColor(COLOR_DARK_GRAY);
+
+        nameText.setXY(bounds.x + 20, bounds.y + 20);
+        nameText.setText(std::string(name.begin(), name.end()));
+        nameText.setColor(COLOR_WHITE);
+        nameText.setFont(fonts.px30);
+
+        stateText.setXY(bounds.x + 20, bounds.y + 50);
+        stateText.setText("Status: " + state);
+        stateText.setColor(COLOR_WHITE);
+        stateText.setFont(fonts.px20);
+
+        startTypeText.setXY(bounds.x + 50, bounds.x + 50);
+        startTypeText.setText("Startup: " + startType);
+        startTypeText.setColor(COLOR_WHITE);
+        startTypeText.setFont(fonts.px20);
+    }
+
+    // Methods
+    void draw() {
+        container.draw();
+        nameText.draw();
+        stateText.draw();
+        startTypeText.draw();
+    }
+};
+
+// Functions
+std::vector<Service> getAllServices() {
+    std::vector<Service> services;
 
     SC_HANDLE handle = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
     if (!handle) {
@@ -76,7 +140,7 @@ std::vector<ServiceInfo> getAllServices() {
     DWORD servicesReturned = 0;
     DWORD resumeHandle = 0;
 
-    // Get required buffer size (returns false with ERROR_MORE_DATA)
+    // Get required buffer size
     EnumServicesStatusExW(
         handle,
         SC_ENUM_PROCESS_INFO,
@@ -114,36 +178,22 @@ std::vector<ServiceInfo> getAllServices() {
         services.reserve(servicesReturned);
 
         for (DWORD i = 0; i < servicesReturned; i++) {
-            ServiceInfo info;
-            info.name = entries[i].lpServiceName ? entries[i].lpServiceName : L"";
-            info.state = StateToString(entries[i].ServiceStatusProcess.dwCurrentState);
-            info.startType = GetServiceStartType(handle, info.name);
-            services.push_back(info);
+            Service service;
+            
+            if(entries[i].lpServiceName) {
+                service.setName(entries[i].lpServiceName);
+            }
+            else {
+                service.setName(L"");
+            }
+
+            service.setState(entries[i].ServiceStatusProcess.dwCurrentState);
+            service.setStartType(handle);
+
+            services.push_back(service);
         }
     }
 
     CloseServiceHandle(handle);
     return services;
-}
-
-void drawServicesSettings(bool& isActive) {
-    // Button
-    const float width = 150;
-    const float height = 30;
-
-    // Set button properties
-    
-
-    // draw rect
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    // drawList->AddRectFilled(
-    //     ImVec2(0, 0),
-    //     ImVec2(0, 0)
-    // );
-
-    // Reset properties
-    ImGui::PopFont();
-    ImGui::PopStyleColor(3);
-    ImGui::PopStyleVar(1);
-
 }
