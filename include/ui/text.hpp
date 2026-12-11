@@ -6,14 +6,13 @@
 #include "../globals.h"
 
 class Text {
-private:
+public:
     float x;
     float y;
     std::string text;
     ImVec4 color;
     ImFont* font;
 
-public:
     // Constructors
     Text() {
         x = 0.0f;
@@ -27,24 +26,6 @@ public:
         this->y = y;
         this->text = text;
         this->color = color;
-        this->font = font;
-    }
-
-    // Set/Get methods
-    void setXY(float x, float y) {
-        this->x = x;
-        this->y = y;
-    }
-
-    void setText(const std::string& text) {
-        this->text = text;
-    }
-
-    void setColor(const ImVec4& color) {
-        this->color = color;
-    }
-
-    void setFont(ImFont* font) {
         this->font = font;
     }
 

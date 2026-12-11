@@ -1,3 +1,5 @@
+#pragma once
+
 #include <windows.h>
 #include <wrl/client.h>
 #include <d3d11.h>
@@ -12,7 +14,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> png;
 
 public:
-    Png(std::wstring path, const Bounds& bounds) {
+    Png(const Bounds& bounds, std::wstring path) {
         LoadPngTexture(path.c_str(), &png, nullptr, nullptr);
         this->bounds.width = bounds.width;
         this->bounds.height = bounds.height;

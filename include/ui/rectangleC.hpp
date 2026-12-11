@@ -4,38 +4,21 @@
 #include "../globals.h"
 
 class RectangleC {
-private:
-    Bounds bounds;
-    float rounding;
-    ImVec4 color;
-
 public:
+    Bounds bounds;
+    ImVec4 color;
+    float rounding;
+
     // Constructors
     RectangleC() {
-        bounds = {0, 0, 0, 0};
-        rounding = 0;
+        bounds = {0.0f, 0.0f, 0.0f, 0.0f};
+        rounding = 0.0f;
         color = COLOR_TRANSPARENT;
     }
-    RectangleC(const Bounds& bounds, float rounding, const ImVec4& color) {
+    RectangleC(const Bounds& bounds, const ImVec4& color, float rounding = 0.0f) {
         this->bounds = bounds;
-        this->rounding = rounding;
         this->color = color;
-    }
-
-    // Set/Get methods
-    void setBounds(const Bounds& bounds) {
-        this->bounds = bounds;
-    }
-    Bounds getBounds() {
-        return bounds;
-    }
-
-    void setRounding(float rounding) {
         this->rounding = rounding;
-    }
-
-    void setColor(const ImVec4& color) {
-        this->color = color;
     }
 
     // Methods

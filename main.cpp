@@ -24,7 +24,7 @@
 
 // UI elments
 #include "include/ui/png.hpp"
-#include "include/ui/loadingBar.hpp"
+#include "include/ui/ProgressBar.hpp"
 #include "include/ui/button.hpp"
 #include "include/ui/text.hpp"
 #include "include/ui/rectangleC.hpp"
@@ -131,11 +131,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     // Loading screen components
     bool isLoadingScreenActive = true;
     Png logo(
-        L"assets/CosmiumOS-Logo.png",
-        {250, 250, screenCenterX - 125, 100}
+        {250, 250, screenCenterX - 125, 100},
+        L"assets/CosmiumOS-Logo.png"
     );
 
-    LoadingBar loadingBar(
+    ProgressBar progressBar(
         {500, 10, screenCenterX - 250, screenHeight - 110},
         5,
         COLOR_DARK_GRAY,
@@ -144,21 +144,25 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
     );
 
     // Dashboard componnets
-    bool isDashboardActive = false;
+    bool isDashboardActive = true;
     bool isServicesAvtive = false;
-    Button servicesButton(
-        {50, 50, 10, 90},
-        10.0f,
-        COLOR_DARK_GRAY
-    );
-    Png servicesIcon(
+    PngButton servicesButton(
+        {30, 30, 20, 100},
         L"assets/fileCog.png",
-        {30, 30, 20, 100}
+        COLOR_TRANSPARENT,
+        COLOR_DARK_GRAY,
+        COLOR_CRIMSON,
+        [&isDashboardActive, &isServicesAvtive]() {
+            isDashboardActive = false;
+            isServicesAvtive = true;
+        },
+        20.0f,
+        10.0f
     );
     RectangleC sideBarSeperation(
         {2, screenHeight - 100, 68, 90},
-        0.0f,
-        COLOR_WHITE
+        COLOR_WHITE,
+        0.0f
     );
 
     Timer dashboardTimer(1.0f);
@@ -220,13 +224,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 
         // Draw loading screen
         if(isLoadingScreenActive && 
-            (loadingBar.getProgress() <= loadingBar.getDuration()))
+            (progressBar.progress <= progressBar.duration))
         {
             logo.draw();
-            loadingBar.draw();
-            loadingBar.updateProgress(ImGui::GetIO().DeltaTime);
+            progressBar.draw();
+            progressBar.updateProgress(ImGui::GetIO().DeltaTime);
         }
-        else {
+        else if (isLoadingScreenActive) {
             isLoadingScreenActive = false;
             isDashboardActive = true;
         }
@@ -235,14 +239,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
         if(isDashboardActive) {
             // Side bar
             servicesButton.draw();
-            servicesIcon.draw();
             sideBarSeperation.draw();
 
             // Hardware Stats
             if(dashboardTimer.update(ImGui::GetIO().DeltaTime)) {
-                ramText.setText("RAM " + std::to_string(ram.getPercentage()) + "%");
-                cpuText.setText("CPU " + std::to_string(cpu.getPercentage()) + "%");
-                gpuText.setText("GPU " + std::to_string(gpu.getPercentage()) + "%");
+                ramText.text = "RAM " + std::to_string(ram.getPercentage()) + "%";
+                cpuText.text = "CPU " + std::to_string(cpu.getPercentage()) + "%";
+                gpuText.text = "GPU " + std::to_string(gpu.getPercentage()) + "%";
             }
 
             ramText.draw();
@@ -252,6 +255,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
             // Terminal
             terminal.draw();
         }
+
+        // Draw Services
 
         ImGui::End();
 
